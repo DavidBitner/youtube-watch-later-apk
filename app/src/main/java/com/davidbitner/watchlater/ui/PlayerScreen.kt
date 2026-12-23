@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import android.view.GestureDetector
+import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -55,6 +56,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.ui.PlayerView
+import com.davidbitner.watchlater.R
 import com.davidbitner.watchlater.data.Repo
 import com.davidbitner.watchlater.playback.Playback
 import kotlinx.coroutines.delay
@@ -114,7 +116,7 @@ fun PlayerScreen(onClose: () -> Unit) {
             update = { view -> if (view.player !== exo) view.player = exo },
             onRelease = { view -> view.player = null },
             factory = { ctx ->
-                PlayerView(ctx).apply {
+                (LayoutInflater.from(ctx).inflate(R.layout.player_view, null, false) as PlayerView).apply {
                     findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                     findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)?.let { bar ->
                         val safeBottom = (28 * bar.resources.displayMetrics.density).toInt()
