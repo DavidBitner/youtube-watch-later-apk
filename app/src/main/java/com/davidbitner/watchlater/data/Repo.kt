@@ -19,6 +19,7 @@ object Repo {
     private lateinit var appContext: Context
     private lateinit var baseDir: File
     private lateinit var filesRoot: File
+    private lateinit var thumbsDir: File
     private lateinit var playlistFile: File
     private var initialised = false
 
@@ -49,6 +50,7 @@ object Repo {
         watchPrefs = app.getSharedPreferences("watch", Context.MODE_PRIVATE)
         appContext = app
         filesRoot = app.filesDir
+        thumbsDir = File(filesRoot, "thumbnails").also { it.mkdirs() }
         settings.value = readSettings()
         if (settings.value.storage.isBlank() && sdRoot() == null) {
             updateSettings { it.copy(storage = "internal") }
@@ -334,6 +336,19 @@ object Repo {
         refreshFiles()
     }
 
+    fun thumbnailFile(id: String): File = File(thumbsDir, "$id.jpg")
+
+    fun hasThumbnail(id: String): Boolean {
+        val f = thumbnailFile(id)
+        return f.exists() && f.length() > 0L
+    }
+
+    fun thumbnailModel(id: String): Any {
+        val f = thumbnailFile(id)
+        return if (f.exists() && f.length() > 0L) f
+        else "https://i.ytimg.com/vi/$id/mqdefault.jpg"
+    }
+
     @Synchronized
     fun removeVideo(id: String) {
         videos = videos.filter { it.id != id }
@@ -341,6 +356,7 @@ object Repo {
         videosDir.listFiles()?.forEach { f ->
             if (f.name.substringBefore('.') == id) f.delete()
         }
+        thumbnailFile(id).delete()
         watchPrefs.edit().remove("pos_$id").remove("done_$id").remove("skip_$id").apply()
         refreshFiles()
     }
@@ -474,6 +490,7 @@ object Repo {
                 fileSize = file?.length() ?: 0L,
                 positionMs = positionMs(v.id),
                 watched = isWatched(v.id),
+                hasThumbnail = hasThumbnail(v.id),
             )
         }
         home.value = HomeState(title, items, usedBytes, videos.size, syncStatus, settings.value.playlistUrl.isBlank(), storageMissing)

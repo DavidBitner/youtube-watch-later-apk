@@ -17,6 +17,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
@@ -62,6 +66,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         val settings = Repo.settings.value
         val (title, list) = fetchList(ctx, settings.playlistUrl)
         Repo.applyPlaylist(title, list)
+        cacheThumbnails(list)
 
         val queue = Repo.downloadQueue()
         val capBytes = settings.capGb * 1_073_741_824L
@@ -131,6 +136,44 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         }
         Repo.setSync(false, message, if (failed > 0) lastError else "")
         return Result.success()
+    }
+
+    private fun cacheThumbnails(list: List<Video>) {
+        val missing = list.filter { !Repo.hasThumbnail(it.id) }
+        if (missing.isEmpty()) return
+        var saved = false
+        for (video in missing) {
+            if (isStopped) break
+            if (downloadThumbnail(video.id)) saved = true
+        }
+        if (saved) Repo.refreshFiles()
+    }
+
+    private fun downloadThumbnail(videoId: String): Boolean {
+        val target = Repo.thumbnailFile(videoId)
+        val tmp = File(target.parentFile, "$videoId.jpg.tmp")
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("https://i.ytimg.com/vi/$videoId/mqdefault.jpg").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 15_000
+            }
+            if (conn.responseCode !in 200..299) return false
+            conn.inputStream.use { input ->
+                FileOutputStream(tmp).use { output -> input.copyTo(output) }
+            }
+            if (tmp.length() > 0L && (target.delete() || !target.exists()) && tmp.renameTo(target)) {
+                true
+            } else {
+                tmp.delete()
+                false
+            }
+        } catch (_: Exception) {
+            tmp.delete()
+            false
+        } finally {
+            conn?.disconnect()
+        }
     }
 
     private suspend fun fetchList(ctx: Context, url: String): Pair<String, List<Video>> {

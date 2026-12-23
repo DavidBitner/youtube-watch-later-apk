@@ -77,7 +77,7 @@ fun MiniPlayer(onExpand: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AsyncImage(
-                model = "https://i.ytimg.com/vi/$currentId/mqdefault.jpg",
+                model = remember(currentId) { Repo.thumbnailModel(currentId) },
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

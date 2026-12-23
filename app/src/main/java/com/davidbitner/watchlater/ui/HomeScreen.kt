@@ -458,7 +458,7 @@ private fun VideoRow(
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         ) {
             AsyncImage(
-                model = "https://i.ytimg.com/vi/${video.id}/mqdefault.jpg",
+                model = if (item.hasThumbnail) Repo.thumbnailFile(video.id) else "https://i.ytimg.com/vi/${video.id}/mqdefault.jpg",
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

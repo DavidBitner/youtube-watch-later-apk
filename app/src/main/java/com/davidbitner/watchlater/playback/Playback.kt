@@ -149,6 +149,9 @@ object Playback {
 
     private fun buildItems(playlist: List<Pair<com.davidbitner.watchlater.data.Video, java.io.File>>): List<MediaItem> =
         playlist.map { (video, file) ->
+            val artwork = Repo.thumbnailFile(video.id)
+            val artworkUri = if (artwork.exists() && artwork.length() > 0L) Uri.fromFile(artwork)
+            else Uri.parse("https://i.ytimg.com/vi/${video.id}/mqdefault.jpg")
             MediaItem.Builder()
                 .setMediaId(video.id)
                 .setUri(Uri.fromFile(file))
@@ -156,7 +159,7 @@ object Playback {
                     MediaMetadata.Builder()
                         .setTitle(video.title)
                         .setArtist(video.channel)
-                        .setArtworkUri(Uri.parse("https://i.ytimg.com/vi/${video.id}/mqdefault.jpg"))
+                        .setArtworkUri(artworkUri)
                         .build()
                 )
                 .build()

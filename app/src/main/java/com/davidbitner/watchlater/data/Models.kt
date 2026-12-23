@@ -23,6 +23,7 @@ data class VideoItem(
     val fileSize: Long,
     val positionMs: Long,
     val watched: Boolean,
+    val hasThumbnail: Boolean = false,
 )
 
 data class SyncStatus(

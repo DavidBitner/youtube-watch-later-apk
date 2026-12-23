@@ -5,6 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import coil.ImageLoader
+import coil.ImageLoaderFactory
+import coil.disk.DiskCache
 import com.davidbitner.watchlater.data.Repo
 import com.davidbitner.watchlater.sync.SyncScheduler
 import com.davidbitner.watchlater.ytdlp.YtDlp
@@ -20,7 +23,7 @@ object Notifications {
     }
 }
 
-class WatchLaterApp : Application() {
+class WatchLaterApp : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         Repo.init(this)
@@ -33,4 +36,15 @@ class WatchLaterApp : Application() {
             }
         }
     }
+
+    override fun newImageLoader(): ImageLoader =
+        ImageLoader.Builder(this)
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(cacheDir.resolve("image_cache"))
+                    .maxSizeBytes(100L * 1024 * 1024)
+                    .build()
+            }
+            .respectCacheHeaders(false)
+            .build()
 }

@@ -3,6 +3,7 @@ package com.davidbitner.watchlater.ui
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
@@ -10,13 +11,10 @@ import kotlin.math.abs
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -43,7 +41,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.graphics.Brush
@@ -80,10 +77,10 @@ fun PlayerScreen(onClose: () -> Unit) {
     var speed by remember { mutableFloatStateOf(exo.playbackParameters.speed) }
     var controlsVisible by remember { mutableStateOf(true) }
     var speedMenu by remember { mutableStateOf(false) }
-    var playerView by remember { mutableStateOf<PlayerView?>(null) }
     var seekAccum by remember { mutableIntStateOf(0) }
     var seekTick by remember { mutableIntStateOf(0) }
     var lastSeekAt by remember { mutableLongStateOf(0L) }
+    var lastSeekDir by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(currentId) {
         if (currentId == null) onClose()
@@ -118,7 +115,6 @@ fun PlayerScreen(onClose: () -> Unit) {
             onRelease = { view -> view.player = null },
             factory = { ctx ->
                 PlayerView(ctx).apply {
-                    playerView = this
                     findViewById<View>(androidx.media3.ui.R.id.exo_settings)?.visibility = View.GONE
                     findViewById<View>(androidx.media3.ui.R.id.exo_bottom_bar)?.let { bar ->
                         val safeBottom = (28 * bar.resources.displayMetrics.density).toInt()
@@ -167,46 +163,89 @@ fun PlayerScreen(onClose: () -> Unit) {
                             controlsVisible = visibility == View.VISIBLE
                         }
                     )
+                    var suppressConfirmed = false
+                    fun zoneAt(x: Float): Int = when {
+                        x < width * 0.38f -> -1
+                        x > width * 0.62f -> 1
+                        else -> 0
+                    }
+                    fun performSeek(forward: Boolean) {
+                        if (forward) {
+                            val target = exo.currentPosition + SEEK_FORWARD_MS
+                            val duration = exo.duration
+                            exo.seekTo(if (duration > 0) minOf(target, duration) else target)
+                            val delta = (SEEK_FORWARD_MS / 1000).toInt()
+                            seekAccum = if (seekAccum > 0) seekAccum + delta else delta
+                            lastSeekDir = 1
+                        } else {
+                            exo.seekTo((exo.currentPosition - SEEK_BACK_MS).coerceAtLeast(0L))
+                            val delta = (SEEK_BACK_MS / 1000).toInt()
+                            seekAccum = if (seekAccum < 0) seekAccum - delta else -delta
+                            lastSeekDir = -1
+                        }
+                        lastSeekAt = System.currentTimeMillis()
+                        seekTick++
+                    }
+                    val gestureDetector = GestureDetector(
+                        ctx,
+                        object : GestureDetector.SimpleOnGestureListener() {
+                            override fun onDown(e: MotionEvent): Boolean = true
+
+                            override fun onSingleTapUp(e: MotionEvent): Boolean {
+                                val zone = zoneAt(e.x)
+                                val now = System.currentTimeMillis()
+                                if (zone != 0 && zone == lastSeekDir && now - lastSeekAt < 700L) {
+                                    suppressConfirmed = true
+                                    performSeek(zone > 0)
+                                    return true
+                                }
+                                return false
+                            }
+
+                            override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
+                                if (suppressConfirmed) {
+                                    suppressConfirmed = false
+                                    return false
+                                }
+                                if (isControllerFullyVisible) hideController() else showController()
+                                return true
+                            }
+
+                            override fun onDoubleTap(e: MotionEvent): Boolean {
+                                suppressConfirmed = false
+                                val zone = zoneAt(e.x)
+                                if (zone != 0) {
+                                    performSeek(zone > 0)
+                                } else {
+                                    if (isControllerFullyVisible) hideController() else showController()
+                                }
+                                return true
+                            }
+                        },
+                    )
+                    setOnTouchListener { _, event ->
+                        gestureDetector.onTouchEvent(event)
+                        true
+                    }
                 }
             },
         )
 
-        Row(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(top = 80.dp, bottom = 100.dp),
-        ) {
-            SeekZone(
-                modifier = Modifier.weight(0.38f).fillMaxHeight(),
-                label = if (seekAccum < 0) "−${-seekAccum}s" else null,
-                onToggleControls = {
-                    playerView?.let { if (it.isControllerFullyVisible) it.hideController() else it.showController() }
-                },
-                isRepeat = { System.currentTimeMillis() - lastSeekAt < 700L },
-                onSeek = {
-                    exo.seekTo((exo.currentPosition - SEEK_BACK_MS).coerceAtLeast(0L))
-                    seekAccum = if (seekAccum < 0) seekAccum - (SEEK_BACK_MS / 1000).toInt() else -(SEEK_BACK_MS / 1000).toInt()
-                    lastSeekAt = System.currentTimeMillis()
-                    seekTick++
-                },
-            )
-            Spacer(Modifier.weight(0.24f))
-            SeekZone(
-                modifier = Modifier.weight(0.38f).fillMaxHeight(),
-                label = if (seekAccum > 0) "+${seekAccum}s" else null,
-                onToggleControls = {
-                    playerView?.let { if (it.isControllerFullyVisible) it.hideController() else it.showController() }
-                },
-                isRepeat = { System.currentTimeMillis() - lastSeekAt < 700L },
-                onSeek = {
-                    val target = exo.currentPosition + SEEK_FORWARD_MS
-                    val duration = exo.duration
-                    exo.seekTo(if (duration > 0) minOf(target, duration) else target)
-                    seekAccum = if (seekAccum > 0) seekAccum + (SEEK_FORWARD_MS / 1000).toInt() else (SEEK_FORWARD_MS / 1000).toInt()
-                    lastSeekAt = System.currentTimeMillis()
-                    seekTick++
-                },
-            )
+        if (seekAccum != 0) {
+            Box(
+                modifier = Modifier
+                    .align(if (seekAccum < 0) Alignment.CenterStart else Alignment.CenterEnd)
+                    .padding(horizontal = 48.dp)
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Color(0x99000000))
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = if (seekAccum < 0) "−${-seekAccum}s" else "+${seekAccum}s",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                )
+            }
         }
 
         error?.let { message ->
@@ -267,37 +306,6 @@ fun PlayerScreen(onClose: () -> Unit) {
                     }
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun SeekZone(
-    modifier: Modifier,
-    label: String?,
-    onToggleControls: () -> Unit,
-    isRepeat: () -> Boolean,
-    onSeek: () -> Unit,
-) {
-    Box(
-        modifier = modifier.pointerInput(Unit) {
-            detectTapGestures(
-                onTap = { if (isRepeat()) onSeek() else onToggleControls() },
-                onDoubleTap = { onSeek() },
-            )
-        },
-        contentAlignment = Alignment.Center,
-    ) {
-        if (label != null) {
-            Text(
-                text = label,
-                color = Color.White,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(Color(0x99000000))
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-            )
         }
     }
 }
